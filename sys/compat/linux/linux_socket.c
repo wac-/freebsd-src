@@ -2111,6 +2111,15 @@ linux_shutdown(struct thread *td, struct linux_shutdown_args *args)
 	return (kern_shutdown(td, args->s, args->how));
 }
 
+/*
+ * Standard Linux socket option numbers are small non-negative integers.
+ * Values outside [0, LINUX_SOCKOPT_MAX_LOG) are not upstream Linux ABI
+ * options (for example, proprietary/internal kernel extensions probed
+ * opportunistically by userspace) and are rejected silently with
+ * ENOPROTOOPT/EINVAL, matching upstream Linux behavior.
+ */
+#define	LINUX_SOCKOPT_MAX_LOG	0x10000000
+
 static void
 linux_sockopt_unsupported_msg(const struct thread *td, const char *op,
     int level, int optname)
@@ -2118,7 +2127,7 @@ linux_sockopt_unsupported_msg(const struct thread *td, const char *op,
 	static struct timeval lastfail;
 	static int curfail;
 
-	if (linux_debug == 0)
+	if (linux_debug == 0 || optname < 0 || optname >= LINUX_SOCKOPT_MAX_LOG)
 		return;
 	if (linux_debug >= 3 || ppsratecheck(&lastfail, &curfail, 1))
 		linux_msg(td, "unsupported %s level %d optname %d",
