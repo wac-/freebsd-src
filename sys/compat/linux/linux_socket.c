@@ -41,6 +41,7 @@
 #include <sys/socketvar.h>
 #include <sys/syscallsubr.h>
 #include <sys/sysproto.h>
+#include <sys/time.h>
 #include <sys/vnode.h>
 #include <sys/un.h>
 #include <sys/unistd.h>
@@ -2110,6 +2111,20 @@ linux_shutdown(struct thread *td, struct linux_shutdown_args *args)
 	return (kern_shutdown(td, args->s, args->how));
 }
 
+static void
+linux_sockopt_unsupported_msg(const struct thread *td, const char *op,
+    int level, int optname)
+{
+	static struct timeval lastfail;
+	static int curfail;
+
+	if (linux_debug == 0)
+		return;
+	if (linux_debug >= 3 || ppsratecheck(&lastfail, &curfail, 1))
+		linux_msg(td, "unsupported %s level %d optname %d",
+		    op, level, optname);
+}
+
 int
 linux_setsockopt(struct thread *td, struct linux_setsockopt_args *args)
 {
@@ -2262,8 +2277,7 @@ linux_setsockopt(struct thread *td, struct linux_setsockopt_args *args)
 	}
 	if (name < 0) {
 		if (name == -1)
-			linux_msg(curthread,
-			    "unsupported setsockopt level %d optname %d",
+			linux_sockopt_unsupported_msg(td, "setsockopt",
 			    args->level, args->optname);
 		return (ENOPROTOOPT);
 	}
@@ -2623,8 +2637,7 @@ linux_getsockopt(struct thread *td, struct linux_getsockopt_args *args)
 	}
 	if (name < 0) {
 		if (name == -1)
-			linux_msg(curthread,
-			    "unsupported getsockopt level %d optname %d",
+			linux_sockopt_unsupported_msg(td, "getsockopt",
 			    args->level, args->optname);
 		return (EINVAL);
 	}
